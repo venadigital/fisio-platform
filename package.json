@@ -1,0 +1,21 @@
+{
+  "name": "fisio-monorepo",
+  "private": true,
+  "packageManager": "pnpm@9.15.2",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "pnpm -r dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "prisma:generate": "pnpm --filter @fisio/db prisma:generate",
+    "prisma:migrate": "pnpm --filter @fisio/db prisma:migrate",
+    "db:seed": "pnpm --filter @fisio/db db:seed"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,344 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleKey {
+  PATIENT
+  PHYSIOTHERAPIST
+  PHYSIATRIST
+  RECEPTION
+  CLINICAL_DIRECTOR
+  SUPERADMIN
+}
+
+enum ProviderType {
+  PHYSIOTHERAPIST
+  PHYSIATRIST
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CANCELLED
+  NO_SHOW
+  COMPLETED
+}
+
+enum PainTrigger {
+  EXERCISE
+  SITTING
+  RUNNING
+  LIFTING
+  SLEEPING
+  STRESS
+  OTHER
+}
+
+enum PainDurationRange {
+  MINUTES_0_10
+  MINUTES_10_30
+  MINUTES_30_60
+  HOURS_1_3
+  HOURS_3_PLUS
+}
+
+enum NotificationChannel {
+  PUSH
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model Clinic {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users     User[]
+  patients  Patient[]
+  providers Provider[]
+  exercises Exercise[]
+  plans     ExercisePlan[]
+  sessions  Session[]
+  audits    AuditLog[]
+}
+
+model User {
+  id              String   @id @default(cuid())
+  clinicId        String
+  email           String   @unique
+  passwordHash    String
+  isActive        Boolean  @default(true)
+  inviteToken     String?  @unique
+  inviteExpiresAt DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  clinic   Clinic    @relation(fields: [clinicId], references: [id])
+  roles    UserRole[]
+  patient  Patient?
+  provider Provider?
+}
+
+model Role {
+  id   String  @id @default(cuid())
+  key  RoleKey @unique
+  name String
+
+  users UserRole[]
+}
+
+model UserRole {
+  id     String @id @default(cuid())
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id])
+  role Role @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, roleId])
+}
+
+model Patient {
+  id          String   @id @default(cuid())
+  clinicId    String
+  userId      String   @unique
+  firstName   String
+  lastName    String
+  phone       String?
+  birthDate   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clinic      Clinic      @relation(fields: [clinicId], references: [id])
+  user        User        @relation(fields: [userId], references: [id])
+  assignments PatientProviderAssignment[]
+  painEvents  PainEvent[]
+  plans       ExercisePlan[]
+  completions ExerciseCompletion[]
+  sessions    Session[]
+  appointments Appointment[]
+  consents    Consent[]
+}
+
+model Provider {
+  id        String       @id @default(cuid())
+  clinicId  String
+  userId    String       @unique
+  type      ProviderType
+  title     String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  clinic      Clinic   @relation(fields: [clinicId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+  assignments PatientProviderAssignment[]
+  plans       ExercisePlan[]
+  sessions    Session[]
+  appointments Appointment[]
+}
+
+model PatientProviderAssignment {
+  id         String   @id @default(cuid())
+  patientId  String
+  providerId String
+  createdAt  DateTime @default(now())
+
+  patient  Patient  @relation(fields: [patientId], references: [id])
+  provider Provider @relation(fields: [providerId], references: [id])
+
+  @@unique([patientId, providerId])
+}
+
+model Appointment {
+  id          String            @id @default(cuid())
+  clinicId    String
+  patientId   String
+  providerId  String
+  scheduledAt DateTime
+  status      AppointmentStatus @default(SCHEDULED)
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  clinic   Clinic  @relation(fields: [clinicId], references: [id])
+  patient  Patient  @relation(fields: [patientId], references: [id])
+  provider Provider @relation(fields: [providerId], references: [id])
+}
+
+model PainEvent {
+  id          String            @id @default(cuid())
+  patientId   String
+  createdById String
+  occurredAt  DateTime
+  location    String
+  intensity   Int
+  trigger     PainTrigger?
+  duration    PainDurationRange?
+  note        String?
+  createdAt   DateTime          @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  createdBy User  @relation(fields: [createdById], references: [id])
+}
+
+model Exercise {
+  id          String   @id @default(cuid())
+  clinicId    String
+  name        String
+  description String?
+  videoUrl    String
+  keyPoints   String
+  commonErrors String
+  tags        String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+  items  ExercisePlanItem[]
+}
+
+model ExercisePlan {
+  id        String   @id @default(cuid())
+  clinicId  String
+  patientId String
+  providerId String
+  title     String
+  goal      String?
+  startDate DateTime
+  endDate   DateTime?
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clinic   Clinic  @relation(fields: [clinicId], references: [id])
+  patient  Patient @relation(fields: [patientId], references: [id])
+  provider Provider @relation(fields: [providerId], references: [id])
+  items    ExercisePlanItem[]
+}
+
+model ExercisePlanItem {
+  id             String   @id @default(cuid())
+  exercisePlanId String
+  exerciseId     String
+  dose           Json
+  dayOfWeek      Int?
+  snapshotName   String
+  snapshotVideoUrl String
+  snapshotKeyPoints String
+  snapshotCommonErrors String
+  createdAt      DateTime @default(now())
+
+  plan     ExercisePlan @relation(fields: [exercisePlanId], references: [id])
+  exercise Exercise     @relation(fields: [exerciseId], references: [id])
+  completions ExerciseCompletion[]
+}
+
+model ExerciseCompletion {
+  id         String   @id @default(cuid())
+  patientId  String
+  planItemId String
+  completedAt DateTime
+  difficulty Int
+  painDuring Boolean
+  painIntensity Int?
+  createdAt  DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  planItem ExercisePlanItem @relation(fields: [planItemId], references: [id])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  clinicId   String
+  patientId  String
+  providerId String
+  occurredAt DateTime
+  notes      String?
+  objective  String?
+  createdAt  DateTime @default(now())
+
+  clinic   Clinic  @relation(fields: [clinicId], references: [id])
+  patient  Patient @relation(fields: [patientId], references: [id])
+  provider Provider @relation(fields: [providerId], references: [id])
+  interventions SessionIntervention[]
+}
+
+model SessionIntervention {
+  id         String   @id @default(cuid())
+  sessionId  String
+  type       String
+  notes      String?
+  durationMin Int?
+
+  session Session @relation(fields: [sessionId], references: [id])
+}
+
+model Consent {
+  id         String   @id @default(cuid())
+  patientId  String
+  version    String
+  acceptedAt DateTime
+
+  patient Patient @relation(fields: [patientId], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  clinicId    String
+  actorUserId String
+  action      String
+  resourceType String
+  resourceId  String
+  ip          String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+  actor  User   @relation(fields: [actorUserId], references: [id])
+}
+
+model Attachment {
+  id         String   @id @default(cuid())
+  clinicId   String
+  url        String
+  mimeType   String
+  createdById String
+  createdAt  DateTime @default(now())
+
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+  createdBy User @relation(fields: [createdById], references: [id])
+}
+
+model NotificationPreference {
+  id       String               @id @default(cuid())
+  userId   String
+  channel  NotificationChannel
+  enabled  Boolean              @default(true)
+  quietHours Json?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, channel])
+}
+
+model NotificationOutbox {
+  id         String              @id @default(cuid())
+  userId     String?
+  eventType  String
+  payload    Json
+  status     NotificationStatus  @default(PENDING)
+  scheduledAt DateTime?
+  createdAt  DateTime            @default(now())
+}
